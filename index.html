@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>chatアプリ</title>
+<script src="js/jquery-2.1.3.min.js"></script>
+<link rel="stylesheet" href="css/style.css?v=4">
+</head>
+<body>
+
+<header>
+    <h1>chatアプリ</h1>
+    <p id="me"><span id="myname"></span> で参加中 <button id="rename">名前を変更</button></p>
+</header>
+
+<!-- 名前入力（最初だけ） -->
+<div id="welcome">
+    <div class="box">
+        <p>名前を入力してください</p>
+        <input type="text" id="uname" placeholder="名前">
+        <button id="start">はじめる</button>
+    </div>
+</div>
+
+<!-- メッセージ表示 -->
+<main id="output"></main>
+
+<footer>
+    <input type="text" id="text" placeholder="メッセージを入力">
+    <button id="send">送信</button>
+</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, push, onChildAdded } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyA1EdPQu5XTrnF6yjPP-MBYSIefF-gtauA",
+    authDomain: "test02-58fc0.firebaseapp.com",
+    projectId: "test02-58fc0",
+    storageBucket: "test02-58fc0.firebasestorage.app",
+    messagingSenderId: "1068516178023",
+    appId: "1:1068516178023:web:5f427f595117f35a6ebcc2"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const dbRef = ref(db, "chat");
+
+
+// 名前はlocalStorageに保存しておく
+let myName = localStorage.getItem("chat-uname") || "";
+
+function setName() {
+    const name = $("#uname").val().trim();
+    if (name === "") {
+        alert("名前を入力してください");
+        return;
+    }
+    myName = name;
+    localStorage.setItem("chat-uname", myName);
+    location.reload(); // 自分のメッセージの表示を変えるため読み込み直す
+}
+
+$("#start").on("click", function () {
+    setName();
+});
+$("#uname").on("keydown", function (e) {
+    if (e.key === "Enter" && !e.originalEvent.isComposing) {
+        setName();
+    }
+});
+
+$("#rename").on("click", function () {
+    $("#uname").val(myName);
+    $("#welcome").show();
+});
+
+
+// 送信
+function sendMessage() {
+    const text = $("#text").val().trim();
+    if (text === "") {
+        return;
+    }
+
+    const msg = {
+        uname: myName,
+        text: text,
+        time: Date.now()
+    };
+    push(dbRef, msg);
+
+    $("#text").val("").focus();
+    updateSendButton();
+}
+
+// 空のときは送信ボタンを押せないようにする
+function updateSendButton() {
+    $("#send").prop("disabled", $("#text").val().trim() === "");
+}
+$("#text").on("input", function () {
+    updateSendButton();
+});
+updateSendButton();
+
+$("#send").on("click", function () {
+    sendMessage();
+});
+
+// Enterでも送信（変換中のEnterは無視）
+$("#text").on("keydown", function (e) {
+    if (e.key === "Enter" && !e.originalEvent.isComposing) {
+        sendMessage();
+    }
+});
+
+
+// 受信して表示
+const week = ["日", "月", "火", "水", "木", "金", "土"];
+let lastDate = "";
+let lastSender = "";
+
+function startChat() {
+    onChildAdded(dbRef, function (data) {
+        const msg = data.val();
+
+        const d = new Date(msg.time);
+        const time = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+        const date = (d.getMonth() + 1) + "/" + d.getDate() + "（" + week[d.getDay()] + "）";
+
+        // 日付が変わったら区切りを出す
+        if (date !== lastDate) {
+            $("#output").append($('<p class="date"></p>').text(date));
+            lastDate = date;
+            lastSender = "";
+        }
+
+        // 自分は右、他の人は左
+        const side = msg.uname === myName ? "me" : "other";
+        const $row = $('<div class="row ' + side + '"></div>');
+
+        // 同じ人が続けて送ったときは名前を出さない
+        if (msg.uname !== lastSender) {
+            $row.append($('<p class="name"></p>').text(msg.uname));
+            $row.addClass("first");
+            lastSender = msg.uname;
+        }
+
+        // .text()を使う（タグが入っても大丈夫なように）
+        const $line = $('<div class="line"></div>');
+        $line.append($('<p class="bubble"></p>').text(msg.text));
+        $line.append($('<span class="time"></span>').text(time));
+        $row.append($line);
+
+        $("#output").append($row);
+        $("#output").scrollTop($("#output")[0].scrollHeight);
+    });
+}
+
+
+// 名前が無ければ入力画面を出す
+if (myName === "") {
+    $("#welcome").show();
+    $("#uname").focus();
+} else {
+    $("#myname").text(myName);
+    $("#me").show();
+    startChat();
+}
+</script>
+
+</body>
+</html>
